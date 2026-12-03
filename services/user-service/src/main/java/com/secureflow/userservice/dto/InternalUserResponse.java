@@ -1,10 +1,14 @@
 package com.secureflow.userservice.dto;
 
+import java.util.Set;
 import java.util.UUID;
 
 public record InternalUserResponse(
-        UUID id,
+        UUID userId,
+        UUID authUserId,
+        UUID organizationId,
         String email,
-        String status
+        boolean active,
+        Set<String> roles
 ) {
 }

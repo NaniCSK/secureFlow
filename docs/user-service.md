@@ -315,9 +315,30 @@ The service also performs business-level checks for:
 - Invalid account status
 - Unauthorized organization access
 
-The service currently uses `ResponseStatusException` for several business and request errors.
+Business errors are raised as `ResponseStatusException`. A global exception handler (`exception/GlobalExceptionHandler`) turns every error into the same JSON shape used by the API Gateway and the Project Service:
 
-A dedicated, comprehensive global exception handler remains a future improvement.
+```json
+{
+  "timestamp": "2026-12-04T10:15:30Z",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "Validation failed",
+  "path": "/api/users",
+  "fieldErrors": {
+    "email": "Email must be valid"
+  }
+}
+```
+
+| Situation | Status |
+|---|---|
+| Invalid body (`@Valid`) | 400, with `fieldErrors` |
+| Malformed JSON, invalid UUID, missing parameter | 400 |
+| Business errors (`ResponseStatusException`) | The exception's status and reason |
+| Unknown user on `GET /internal/users/{authUserId}` | 404 |
+| Anything unexpected | 500, without internal details |
+
+`GET /internal/users/{authUserId}` returns `organizationId: null` for a user without an organization, and callers decide how to respond (Project Service returns 403).
 
 ---
 
@@ -451,12 +472,11 @@ Expected response:
 
 The following items are not considered complete in the current implementation:
 
-1. Comprehensive global exception handling.
-2. Full RBAC testing across all five roles.
-3. Expanded tenant-isolation security testing.
-4. Additional API documentation and endpoint coverage.
-5. More comprehensive automated integration and security tests.
-6. Review of SUPER_ADMIN permissions and platform-wide access rules.
+1. Full RBAC testing across all five roles.
+2. Expanded tenant-isolation security testing.
+3. Additional API documentation and endpoint coverage.
+4. More comprehensive automated integration and security tests.
+5. Review of SUPER_ADMIN permissions and platform-wide access rules.
 
 ---
 

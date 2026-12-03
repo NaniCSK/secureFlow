@@ -118,7 +118,7 @@ public class AuthService {
 
     public void logout(String refreshTokenValue){
 
-        refreshTokenService.rotateRefreshToken(refreshTokenValue);
+        refreshTokenService.revokeRefreshToken(refreshTokenValue);
 
     }
 
