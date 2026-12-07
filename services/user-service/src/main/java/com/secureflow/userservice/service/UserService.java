@@ -2,6 +2,12 @@
 package com.secureflow.userservice.service;
 
 import com.secureflow.userservice.client.AuthServiceClient;
+import com.secureflow.userservice.config.KafkaTopicConfig;
+import com.secureflow.userservice.dto.UpdateRolesRequest;
+import com.secureflow.userservice.event.EventEnvelope;
+import com.secureflow.userservice.event.OutgoingEvent;
+import com.secureflow.userservice.event.RoleChangedPayload;
+import com.secureflow.userservice.event.UserInvitedPayload;
 import com.secureflow.userservice.dto.CreateUserRequest;
 import com.secureflow.userservice.dto.UserResponse;
 import com.secureflow.userservice.entity.Organization;
@@ -12,6 +18,7 @@ import com.secureflow.userservice.repository.OrganizationRepository;
 import com.secureflow.userservice.repository.RoleRepository;
 import com.secureflow.userservice.repository.UserRepository;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +30,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -36,19 +44,22 @@ public class UserService {
     private final UserAuthorizationService authorizationService;
     private final RoleRepository roleRepository;
     private final AuthServiceClient authServiceClient;
+    private final ApplicationEventPublisher eventPublisher;
 
     public UserService(
             UserRepository userRepository,
             OrganizationRepository organizationRepository,
             UserAuthorizationService authorizationService,
             RoleRepository roleRepository,
-            AuthServiceClient authServiceClient
+            AuthServiceClient authServiceClient,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.userRepository = userRepository;
         this.organizationRepository = organizationRepository;
         this.authorizationService = authorizationService;
         this.roleRepository = roleRepository;
         this.authServiceClient = authServiceClient;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -157,7 +168,7 @@ public class UserService {
                 ));
 
         // 2. Verify requester is an admin of this organization
-        authorizationService.requireCanCreateUsers(
+        User requester = authorizationService.requireCanCreateUsers(
                 requesterId,
                 organization.getId()
         );
@@ -213,15 +224,87 @@ public class UserService {
 
         User savedUser = userRepository.save(user);
 
+        // 8. Announce it. Sent to Kafka only after this transaction commits.
+        eventPublisher.publishEvent(new OutgoingEvent(
+                KafkaTopicConfig.USER_EVENTS_TOPIC,
+                savedUser.getId().toString(),
+                EventEnvelope.of(
+                        "UserInvited",
+                        organization.getId(),
+                        requester.getId(),
+                        new UserInvitedPayload(
+                                savedUser.getId(),
+                                savedUser.getName(),
+                                organization.getName(),
+                                roleNames(savedUser)
+                        )
+                )
+        ));
+
         return toResponse(savedUser);
+    }
+
+    @Transactional
+    public UserResponse changeRoles(
+            UUID userId,
+            UpdateRolesRequest request,
+            UUID requesterId
+    ) {
+        User target = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "User not found"
+                ));
+
+        User requester = authorizationService.requireCanChangeRoles(
+                requesterId,
+                target,
+                request.roles()
+        );
+
+        Set<String> previousRoles = roleNames(target);
+
+        Set<Role> newRoles = new HashSet<>();
+        for (RoleName name : request.roles()) {
+            newRoles.add(roleRepository.findByName(name)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.INTERNAL_SERVER_ERROR,
+                            "Role " + name + " is not configured"
+                    )));
+        }
+
+        target.setRoles(newRoles);
+        User saved = userRepository.save(target);
+
+        Set<String> currentRoles = roleNames(saved);
+
+        // Only a real change is an event: re-sending the same roles notifies nobody.
+        if (!currentRoles.equals(previousRoles)) {
+            eventPublisher.publishEvent(new OutgoingEvent(
+                    KafkaTopicConfig.USER_EVENTS_TOPIC,
+                    saved.getId().toString(),
+                    EventEnvelope.of(
+                            "RoleChanged",
+                            saved.getOrganization() != null ? saved.getOrganization().getId() : null,
+                            requester.getId(),
+                            new RoleChangedPayload(saved.getId(), previousRoles, currentRoles)
+                    )
+            ));
+        }
+
+        return toResponse(saved);
+    }
+
+    private Set<String> roleNames(User user) {
+        return user.getRoles()
+                .stream()
+                .map(role -> role.getName().name())
+                .collect(Collectors.toSet());
     }
 
     private UserResponse toResponse(User user) {
 
-        var roleNames = user.getRoles()
-                .stream()
-                .map(role -> role.getName().name())
-                .collect(Collectors.toSet());
+        var roleNames = roleNames(user);
 
         Organization organization = user.getOrganization();
 

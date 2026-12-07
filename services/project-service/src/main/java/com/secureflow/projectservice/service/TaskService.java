@@ -24,6 +24,12 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Set;
 import java.util.UUID;
 
+import com.secureflow.projectservice.config.KafkaTopicConfig;
+import com.secureflow.projectservice.event.EventEnvelope;
+import com.secureflow.projectservice.event.OutgoingEvent;
+import com.secureflow.projectservice.event.TaskAssignedPayload;
+import org.springframework.context.ApplicationEventPublisher;
+
 @Service
 @Transactional
 public class TaskService {
@@ -32,6 +38,7 @@ public class TaskService {
     private final ProjectRepository projectRepository;
     private final UserServiceClient userServiceClient;
     private final ProjectAuthorizationService projectAuthorizationService;
+    private final ApplicationEventPublisher eventPublisher;
 
     static final Set<String> SORT_FIELDS =
             Set.of("createdAt", "updatedAt", "title", "dueDate", "status", "priority");
@@ -40,12 +47,14 @@ public class TaskService {
             TaskRepository taskRepository,
             ProjectRepository projectRepository,
             UserServiceClient userServiceClient,
-            ProjectAuthorizationService projectAuthorizationService
+            ProjectAuthorizationService projectAuthorizationService,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.taskRepository = taskRepository;
         this.projectRepository = projectRepository;
         this.userServiceClient = userServiceClient;
         this.projectAuthorizationService = projectAuthorizationService;
+        this.eventPublisher = eventPublisher;
     }
 
     // Resolve the authenticated user through User Service.
@@ -307,10 +316,36 @@ public class TaskService {
             );
         }
 
+        UUID previousAssignee = task.getAssignedTo();     // read BEFORE overwriting
+
         // Store the User Service profile UUID.
         task.setAssignedTo(assignee.userId());
+        Task saved = taskRepository.save(task);
 
-        return mapToResponse(taskRepository.save(task));
+        // Re-assigning to the same person is not news; don't notify.
+        if (!assignee.userId().equals(previousAssignee)) {
+            eventPublisher.publishEvent(new OutgoingEvent(
+                    KafkaTopicConfig.PROJECT_EVENTS_TOPIC,
+                    project.getId().toString(),           // key = projectId, NOT taskId
+                    EventEnvelope.of(
+                            "TaskAssigned",
+                            project.getOrganizationId(),
+                            requester.userId(),           // actor = who assigned it
+                            new TaskAssignedPayload(
+                                    saved.getId(),
+                                    saved.getTitle(),
+                                    project.getId(),
+                                    project.getName(),
+                                    assignee.userId(),
+                                    previousAssignee      // null on first assignment
+                            )
+                    )
+            ));
+        }
+
+        return mapToResponse(saved);
+
+
     }
 
     // Update task workflow status.

@@ -15,6 +15,8 @@ The service provides:
 - JWT-based authentication
 - Integration with the Auth Service
 - Pagination, search, and sorting for organization users
+- Changing a user's organization roles
+- Kafka events (`UserInvited`, `RoleChanged`)
 
 **Service configuration**
 
@@ -292,7 +294,44 @@ Example request:
 
 New profiles receive the default MEMBER role.
 
-Successful creation returns HTTP `201 Created`.
+Successful creation returns HTTP `201 Created` and publishes a `UserInvited` event.
+
+### 6.4 Change a user's roles
+
+**PUT**
+
+`/api/users/{id}/roles`
+
+Replaces all of the user's organization roles and publishes a `RoleChanged` event (only when the roles
+actually change).
+
+```json
+{
+  "roles": ["MANAGER"]
+}
+```
+
+| Rule | Result |
+|---|---|
+| ORG_ADMIN, target in the same organization | Allowed |
+| SUPER_ADMIN | Allowed for any user and role |
+| ORG_ADMIN granting `SUPER_ADMIN` | 403 |
+| Changing your own roles | 403 |
+| Other roles, or a user in another organization | 403 |
+| Empty list | 400 |
+| Unknown user | 404 |
+
+---
+
+### 6.5 Events
+
+Published to `secureflow.user-events` (3 partitions, key = `userId`) after the transaction commits.
+Details: [event-driven-architecture.md](event-driven-architecture.md).
+
+| Event | Payload |
+|---|---|
+| `UserInvited` | `userId`, `name`, `organizationName`, `roles` |
+| `RoleChanged` | `userId`, `previousRoles`, `newRoles` |
 
 ---
 
@@ -409,12 +448,16 @@ Actual: Passed.
 
 ### Build verification
 
-The User Service Maven build completed successfully.
+Unit tests (no database or Kafka needed):
 
-- Tests run: 1
-- Failures: 0
-- Errors: 0
-- Build: SUCCESS
+```bash
+./mvnw test -Dtest='GlobalExceptionHandlerTest,UserServiceEventsTest'
+```
+
+| Test class | Covers |
+|---|---|
+| `GlobalExceptionHandlerTest` | Error response format and status mapping |
+| `UserServiceEventsTest` | `UserInvited` / `RoleChanged` publishing, role-change permissions |
 
 ---
 
@@ -472,7 +515,7 @@ Expected response:
 
 The following items are not considered complete in the current implementation:
 
-1. Full RBAC testing across all five roles.
+1. Full RBAC testing across all five roles (role changes are covered by `UserServiceEventsTest`).
 2. Expanded tenant-isolation security testing.
 3. Additional API documentation and endpoint coverage.
 4. More comprehensive automated integration and security tests.

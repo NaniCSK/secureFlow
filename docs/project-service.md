@@ -15,6 +15,7 @@ The service provides:
 - Pagination, filtering, search and sorting for projects and tasks
 - A consistent JSON error format
 - Swagger/OpenAPI documentation
+- Kafka events (`ProjectCreated`, `TaskAssigned`)
 
 **Service configuration**
 
@@ -194,7 +195,21 @@ Every error uses the same JSON shape as the API Gateway:
 
 ---
 
-## 7. Testing
+## 7. Events
+
+The service publishes to `secureflow.project-events` (3 partitions, key = `projectId`) after the
+database transaction commits. Details: [event-driven-architecture.md](event-driven-architecture.md).
+
+| Event | When |
+|---|---|
+| `ProjectCreated` | A project is created |
+| `TaskAssigned` | A task's assignee changes (not when it is set to the same person) |
+
+Kafka settings are in `application.properties` (`spring.kafka.*`, `bootstrap-servers=localhost:9092`).
+
+---
+
+## 8. Testing
 
 ```bash
 ./mvnw test -Dtest='*Test,!ProjectServiceApplicationTests'
@@ -212,8 +227,8 @@ Every error uses the same JSON shape as the API Gateway:
 
 ---
 
-## 8. Future improvements
+## 9. Future improvements
 
 - Enforce allowed task status transitions (for example `COMPLETED` → `TODO`)
-- Publish `ProjectCreated` and `TaskAssigned` events to Kafka (Day 7)
+- Outbox pattern, so events are not lost when Kafka is down
 - Integration tests against PostgreSQL with Testcontainers (Day 9)

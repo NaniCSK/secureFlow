@@ -18,6 +18,7 @@ import com.secureflow.projectservice.repository.TaskRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -72,7 +73,8 @@ class TaskServiceTest {
                 taskRepository,
                 projectRepository,
                 userServiceClient,
-                new ProjectAuthorizationService(memberRepository)
+                new ProjectAuthorizationService(memberRepository),
+                mock(ApplicationEventPublisher.class)
         );
 
         project = mock(Project.class);

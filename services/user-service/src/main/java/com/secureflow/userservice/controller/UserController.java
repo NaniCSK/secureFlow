@@ -7,6 +7,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import com.secureflow.userservice.dto.CreateUserRequest;
+import com.secureflow.userservice.dto.UpdateRolesRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -68,6 +69,18 @@ public class UserController {
         UUID requesterId = UUID.fromString(jwt.getSubject());
 
         return userService.createUser(request, requesterId);
+    }
+
+    // Replace a user's organization roles: {"roles": ["MANAGER"]}. Publishes RoleChanged.
+    @PutMapping("/api/users/{id}/roles")
+    public UserResponse changeRoles(
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateRolesRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        UUID requesterId = UUID.fromString(jwt.getSubject());
+
+        return userService.changeRoles(id, request, requesterId);
     }
 
 

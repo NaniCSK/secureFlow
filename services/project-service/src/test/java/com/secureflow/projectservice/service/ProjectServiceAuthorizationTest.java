@@ -13,6 +13,7 @@ import com.secureflow.projectservice.repository.TaskRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -51,7 +52,8 @@ class ProjectServiceAuthorizationTest {
                 userServiceClient,
                 memberRepository,
                 new ProjectAuthorizationService(memberRepository),
-                taskRepository
+                taskRepository,
+                mock(ApplicationEventPublisher.class)
         );
 
         project = new Project();
@@ -59,7 +61,14 @@ class ProjectServiceAuthorizationTest {
         project.setOrganizationId(orgId);
         project.setOwnerId(ownerUserId);
         when(projectRepository.findByIdAndOrganizationId(projectId, orgId)).thenReturn(Optional.of(project));
-        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+        // Like the database: a newly saved project gets an ID.
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> {
+            Project p = inv.getArgument(0);
+            if (p.getId() == null) {
+                p.setId(UUID.randomUUID());
+            }
+            return p;
+        });
 
         when(userServiceClient.getUser(ownerAuthId))
                 .thenReturn(new InternalUserResponse(ownerUserId, ownerAuthId, orgId, "o@example.test", true, Set.of("MEMBER")));

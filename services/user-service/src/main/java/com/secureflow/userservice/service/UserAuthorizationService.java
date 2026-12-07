@@ -115,8 +115,9 @@ public class UserAuthorizationService {
                 .collect(Collectors.toSet());
     }
 
+    // Returns the requester so callers can record who performed the action.
     @Transactional(readOnly = true)
-    public void requireCanCreateUsers(
+    public User requireCanCreateUsers(
             UUID requesterId,
             UUID organizationId
     ) {
@@ -136,6 +137,59 @@ public class UserAuthorizationService {
                     "Only organization admins can create users in their organization"
             );
         }
+
+        return requester;
+    }
+
+    /**
+     * Who may replace a user's organization roles:
+     * - SUPER_ADMIN: anyone, any role.
+     * - ORG_ADMIN: users in their own organization, but not SUPER_ADMIN.
+     * Nobody changes their own roles (prevents locking yourself out or promoting yourself).
+     * Returns the requester.
+     */
+    @Transactional(readOnly = true)
+    public User requireCanChangeRoles(
+            UUID requesterId,
+            User target,
+            Set<RoleName> newRoles
+    ) {
+        User requester = requireActiveUser(requesterId);
+
+        if (requester.getId().equals(target.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You cannot change your own roles"
+            );
+        }
+
+        Set<RoleName> roles = getRoleNames(requester);
+
+        if (roles.contains(RoleName.SUPER_ADMIN)) {
+            return requester;
+        }
+
+        boolean sameOrganization =
+                requester.getOrganization() != null
+                        && target.getOrganization() != null
+                        && requester.getOrganization().getId()
+                        .equals(target.getOrganization().getId());
+
+        if (!roles.contains(RoleName.ORG_ADMIN) || !sameOrganization) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only organization admins can change roles in their organization"
+            );
+        }
+
+        if (newRoles.contains(RoleName.SUPER_ADMIN)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only a super admin can grant SUPER_ADMIN"
+            );
+        }
+
+        return requester;
     }
 
 }

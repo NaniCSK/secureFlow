@@ -24,6 +24,12 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Set;
 import java.util.UUID;
 
+import com.secureflow.projectservice.config.KafkaTopicConfig;
+import com.secureflow.projectservice.event.EventEnvelope;
+import com.secureflow.projectservice.event.OutgoingEvent;
+import com.secureflow.projectservice.event.ProjectCreatedPayload;
+import org.springframework.context.ApplicationEventPublisher;
+
 @Service
 public class ProjectService {
 
@@ -32,6 +38,7 @@ public class ProjectService {
     private final ProjectMemberRepository projectMemberRepository;
     private final ProjectAuthorizationService projectAuthorizationService;
     private final TaskRepository taskRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     static final Set<String> SORT_FIELDS =
             Set.of("createdAt", "updatedAt", "name", "dueDate", "startDate", "status");
@@ -41,13 +48,15 @@ public class ProjectService {
             UserServiceClient userServiceClient,
             ProjectMemberRepository projectMemberRepository,
             ProjectAuthorizationService projectAuthorizationService,
-            TaskRepository taskRepository
+            TaskRepository taskRepository,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.projectRepository = projectRepository;
         this.userServiceClient = userServiceClient;
         this.projectMemberRepository = projectMemberRepository;
         this.projectAuthorizationService = projectAuthorizationService;
         this.taskRepository = taskRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     // Resolve authenticated user and verify active status
@@ -133,6 +142,22 @@ public class ProjectService {
         ownerMembership.setUserId(user.userId());
         ownerMembership.setRole(ProjectMemberRole.PROJECT_ADMIN);
         projectMemberRepository.save(ownerMembership);
+
+        eventPublisher.publishEvent(new OutgoingEvent(
+                KafkaTopicConfig.PROJECT_EVENTS_TOPIC,
+                saved.getId().toString(),                 // key = projectId
+                EventEnvelope.of(
+                        "ProjectCreated",
+                        saved.getOrganizationId(),
+                        user.userId(),                    // actor = creator
+                        new ProjectCreatedPayload(
+                                saved.getId(),
+                                saved.getName(),
+                                saved.getOwnerId(),
+                                saved.getStatus().name()  // enum → String
+                        )
+                )
+        ));
 
         return toResponse(saved);
     }
