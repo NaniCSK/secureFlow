@@ -24,6 +24,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -56,6 +57,11 @@ class GatewayProxyTest {
             exchange.getRequestHeaders().forEach((k, v) -> lastHeaders.put(k.toLowerCase(), v.getFirst()));
             byte[] body = ("{\"path\":\"" + exchange.getRequestURI().getPath() + "\"}").getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
+            // like the real services: echo the correlation ID back
+            String cid = exchange.getRequestHeaders().getFirst("X-Correlation-ID");
+            if (cid != null) {
+                exchange.getResponseHeaders().add("X-Correlation-ID", cid);
+            }
             exchange.sendResponseHeaders(200, body.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(body);
@@ -177,5 +183,7 @@ class GatewayProxyTest {
 
         assertEquals("client-trace-12345678", res.headers().firstValue("X-Correlation-ID").orElseThrow());
         assertEquals("client-trace-12345678", lastHeaders.get("x-correlation-id"));
+        // Regression: the service's echo used to come through as a second header.
+        assertEquals(List.of("client-trace-12345678"), res.headers().allValues("X-Correlation-ID"));
     }
 }

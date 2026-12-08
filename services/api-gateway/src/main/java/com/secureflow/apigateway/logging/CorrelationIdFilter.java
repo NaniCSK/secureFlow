@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -60,7 +61,7 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
         long start = System.nanoTime();
 
         try {
-            filterChain.doFilter(new WithCorrelationId(request, correlationId), response);
+            filterChain.doFilter(new WithCorrelationId(request, correlationId), new SingleCorrelationIdHeader(response));
         } finally {
             if (!request.getRequestURI().startsWith("/actuator")) {
                 log.info("{} {} -> {} ({} ms)",
@@ -82,6 +83,31 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
             }
             return execution.execute(request, body);
         };
+    }
+
+    /**
+     * The proxied service answers with the same X-Correlation-ID; the gateway has already set it,
+     * so the copy coming back from downstream is dropped instead of producing a duplicate header.
+     */
+    private static final class SingleCorrelationIdHeader extends HttpServletResponseWrapper {
+
+        SingleCorrelationIdHeader(HttpServletResponse response) {
+            super(response);
+        }
+
+        @Override
+        public void addHeader(String name, String value) {
+            if (!HEADER.equalsIgnoreCase(name)) {
+                super.addHeader(name, value);
+            }
+        }
+
+        @Override
+        public void setHeader(String name, String value) {
+            if (!HEADER.equalsIgnoreCase(name)) {
+                super.setHeader(name, value);
+            }
+        }
     }
 
     /** Makes the (possibly new) ID visible as a request header, so the gateway forwards it downstream. */

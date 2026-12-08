@@ -45,6 +45,7 @@ beyond `JWT_SECRET`, `INTERNAL_API_SECRET`, `DB_USERNAME` and `DB_PASSWORD`. Com
 | `TRUST_FORWARDED_FOR` | `false` (`true` behind our nginx) | gateway |
 | `JWT_EXPIRATION_MS`, `REFRESH_TOKEN_EXPIRATION_MS` | 1 hour, 7 days | auth |
 | `LOG_LEVEL`, `APP_LOG_LEVEL` | `INFO` | all services |
+| `API_DOCS_ENABLED` | `true` (compose: `false`) | Swagger UI in auth and project |
 
 ## Health checks
 
