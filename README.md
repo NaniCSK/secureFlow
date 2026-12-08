@@ -53,17 +53,22 @@ Auth Service        User Service       Project Service
 | Project Service | [docs/project-service.md](docs/project-service.md) |
 | Events and Kafka | [docs/event-driven-architecture.md](docs/event-driven-architecture.md) |
 | Notification Service | [docs/notification-service.md](docs/notification-service.md) |
+| Docker, tests, CI, operations | [docs/operations.md](docs/operations.md) |
 
 ## Running locally
 
-1. `docker compose up -d` (PostgreSQL on 5433, Kafka on 9092)
-2. Start the services: API Gateway (8090), Auth (8081), User (8082), Project (8083), Notification (8084)
-3. Frontend:
+**Everything in Docker** (copy `.env.example` to `.env` and set the two secrets first):
 
 ```powershell
-cd frontend/secureflow-ui
-npm install
-npm start
+docker compose --profile app up -d --build
 ```
 
-Open http://localhost:4200. All API calls go through the gateway.
+Open http://localhost:4200. The browser talks only to nginx, which forwards `/api` to the gateway.
+
+**Developing** (services in the IDE, only infrastructure in Docker):
+
+1. `docker compose up -d` (PostgreSQL on 5433, Kafka on 9092)
+2. Start the services: API Gateway (8090), Auth (8081), User (8082), Project (8083), Notification (8084)
+3. Frontend: `cd frontend/secureflow-ui`, `npm install`, `npm start`, then open http://localhost:4200
+
+Tests, CI, health checks and logging: [docs/operations.md](docs/operations.md).

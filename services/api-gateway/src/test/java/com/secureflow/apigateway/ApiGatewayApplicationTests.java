@@ -6,11 +6,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "jwt.secret=test-secret-for-secureflow-gateway-tests-abcdefghijklmnopqrstuvwxyz-1234567890")
 @AutoConfigureMockMvc
 class ApiGatewayApplicationTests {
 
@@ -43,19 +42,5 @@ class ApiGatewayApplicationTests {
         );
     }
 
-    @Test
-    void protectedEndpointWithAuthenticatedJwtIsNotRejectedBySecurity()
-            throws Exception {
-
-        int status = mockMvc.perform(
-                        get("/api/auth/me")
-                                .with(jwt())
-                ).andReturn()
-                .getResponse()
-                .getStatus();
-
-        // Authentication must not be rejected.
-        // MockMvc does not execute the downstream Gateway route.
-        assert status != 401;
-    }
+    // A valid token reaching the service is covered end-to-end (against a stub service) in GatewayProxyTest.
 }

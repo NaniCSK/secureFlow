@@ -5,10 +5,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
+import com.secureflow.notificationservice.logging.CorrelationIdFilter;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.util.UUID;
 
 // Looks up the caller (JWT subject = auth ID) in User Service: profile ID, organization, roles.
@@ -24,6 +27,8 @@ public class UserServiceClient {
     ) {
         this.restClient = RestClient.builder()
                 .baseUrl(userServiceUrl)
+                .requestFactory(timeouts())
+                .requestInterceptor(CorrelationIdFilter.propagate())
                 .build();
         this.apiSecret = apiSecret;
     }
@@ -48,5 +53,13 @@ public class UserServiceClient {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Unable to retrieve user from User Service", exception);
         }
+    }
+
+    // Fail fast instead of hanging a request thread when the other service is down or slow.
+    private static SimpleClientHttpRequestFactory timeouts() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(2));
+        factory.setReadTimeout(Duration.ofSeconds(5));
+        return factory;
     }
 }
