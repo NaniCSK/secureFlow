@@ -38,30 +38,41 @@ public class OrganizationController {
     }
 
     @GetMapping
-    public ResponseEntity<List<OrganizationResponse>> findAll() {
-        return ResponseEntity.ok(organizationService.findAll());
+    public ResponseEntity<List<OrganizationResponse>> findAll(
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(organizationService.findAll(requester(jwt)));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<OrganizationResponse> findById(
-            @PathVariable UUID id) {
+            @PathVariable UUID id,
+            @AuthenticationPrincipal Jwt jwt) {
 
-        return ResponseEntity.ok(organizationService.findById(id));
+        return ResponseEntity.ok(organizationService.findById(id, requester(jwt)));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<OrganizationResponse> update(
             @PathVariable UUID id,
-            @Valid @RequestBody OrganizationRequest request) {
+            @Valid @RequestBody OrganizationRequest request,
+            @AuthenticationPrincipal Jwt jwt) {
 
         return ResponseEntity.ok(
-                organizationService.update(id, request)
+                organizationService.update(id, request, requester(jwt))
         );
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable UUID id) {
-        organizationService.delete(id);
+    public ResponseEntity<Void> delete(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        organizationService.delete(id, requester(jwt));
         return ResponseEntity.noContent().build();
+    }
+
+    private static UUID requester(Jwt jwt) {
+        return UUID.fromString(jwt.getSubject());
     }
 }

@@ -76,6 +76,18 @@ public class UserService {
         return toResponse(target);
     }
 
+    // The caller's own profile (looked up by the JWT subject). 404 = no profile yet,
+    // e.g. registered but not part of an organization.
+    @Transactional(readOnly = true)
+    public UserResponse getCurrentUser(UUID requesterId) {
+        return userRepository.findByAuthUserId(requesterId)
+                .map(this::toResponse)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "No user profile yet"
+                ));
+    }
+
     @Transactional(readOnly = true)
     public PageResponse<UserResponse> getUsersByOrganization(
             UUID organizationId,
@@ -310,6 +322,7 @@ public class UserService {
 
         return new UserResponse(
                 user.getId(),
+                user.getAuthUserId(),
                 user.getName(),
                 user.getEmail(),
                 organization != null ? organization.getId() : null,

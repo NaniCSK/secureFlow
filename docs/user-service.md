@@ -323,7 +323,28 @@ actually change).
 
 ---
 
-### 6.5 Events
+### 6.5 Current user
+
+**GET** `/api/users/me`
+
+Returns the caller's own profile (looked up by the JWT subject). `404 "No user profile yet"` means
+the account exists in Auth Service but has no organization yet; the frontend shows onboarding.
+`UserResponse` includes both `id` (profile ID) and `authUserId`.
+
+### 6.6 Organizations
+
+| Endpoint | Who |
+|---|---|
+| `GET /api/organizations` | everyone: own organization; SUPER_ADMIN: all; no profile: empty list |
+| `GET /api/organizations/{id}` | members of that organization, SUPER_ADMIN |
+| `POST /api/organizations` | a user without an organization; they become its ORG_ADMIN (profile linked to their Auth ID) |
+| `PUT /api/organizations/{id}` | ORG_ADMIN of that organization, SUPER_ADMIN |
+| `DELETE /api/organizations/{id}` | SUPER_ADMIN |
+
+Before Day 8 these endpoints had no checks, and creating an organization did not store the
+creator's Auth ID, so the new admin could not be found by their JWT. Covered by `OrganizationServiceTest`.
+
+### 6.7 Events
 
 Published to `secureflow.user-events` (3 partitions, key = `userId`) after the transaction commits.
 Details: [event-driven-architecture.md](event-driven-architecture.md).

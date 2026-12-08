@@ -9,7 +9,9 @@ import com.secureflow.authservice.entity.RefreshToken;
 import com.secureflow.authservice.entity.User;
 import com.secureflow.authservice.repository.UserRepository;
 import com.secureflow.authservice.security.JwtService;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
@@ -37,7 +39,7 @@ public class AuthService {
     public AuthResponse register(RegisterRequest request){
 
         if(userRepository.existsByEmail(request.getEmail())){
-            throw new IllegalArgumentException("Email address already in use");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email address already in use");
         }
         User user = new User();
         user.setEmail(request.getEmail());
@@ -58,12 +60,12 @@ public class AuthService {
     public LoginResponse login(LoginRequest request){
 
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new IllegalArgumentException("Invalid email or password"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password"));
 
         boolean matches = passwordEncoder.matches(request.getPassword(), user.getPasswordHash());
 
         if(!matches){
-            throw new IllegalArgumentException("Invalid email or password");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
 
         String token = jwtService.generateToken(
@@ -103,7 +105,7 @@ public class AuthService {
 
     private String getUserRole(UUID userId) {
         return userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"))
                 .getRole();
     }
 
@@ -111,7 +113,7 @@ public class AuthService {
 
         return userRepository
                 .findById(userId)
-                .orElseThrow(() -> new RuntimeException("User Not Found"))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"))
                 .getEmail();
 
     }

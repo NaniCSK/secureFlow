@@ -6,12 +6,16 @@ import com.secureflow.authservice.security.JwtAuthenticationFilter;
 import com.secureflow.authservice.security.OAuth2AuthenticationSuccessHandler;
 
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
@@ -20,6 +24,9 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final OAuth2AuthenticationSuccessHandler oauth2AuthenticationSuccessHandler;
     private final InternalApiKeyFilter internalApiKeyFilter;
+
+    @Value("${app.frontend-url:http://localhost:4200}")
+    private String frontendUrl;
 
     public SecurityConfig(
             JwtAuthenticationFilter jwtAuthenticationFilter,
@@ -86,12 +93,22 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
                                 "/oauth2/**",
-                                "/login/**"
+                                "/login/**",
+                                "/error"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )
-                .oauth2Login(oauth ->
-                        oauth.successHandler(oauth2AuthenticationSuccessHandler)
+                // oauth2Login makes "redirect to the login page" the default for unauthenticated
+                // requests. API clients (the SPA) need a plain 401 they can react to instead.
+                .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(
+                        new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
+                        PathPatternRequestMatcher.withDefaults().matcher("/api/**")
+                ))
+                .oauth2Login(oauth -> oauth
+                        .successHandler(oauth2AuthenticationSuccessHandler)
+                        // Cancelled or failed provider login: back to the app's login page.
+                        .failureHandler((request, response, exception) ->
+                                response.sendRedirect(frontendUrl + "/login?error=oauth"))
                 )
                 .addFilterBefore(
                         jwtAuthenticationFilter,

@@ -27,6 +27,12 @@ public class UserController {
         this.userService = userService;
     }
 
+    // Declared before /{id} for readability; Spring prefers the literal path anyway.
+    @GetMapping("/api/users/me")
+    public UserResponse me(@AuthenticationPrincipal Jwt jwt) {
+        return userService.getCurrentUser(UUID.fromString(jwt.getSubject()));
+    }
+
     @GetMapping("/api/users/{id}")
     public UserResponse getUser(
             @PathVariable UUID id,

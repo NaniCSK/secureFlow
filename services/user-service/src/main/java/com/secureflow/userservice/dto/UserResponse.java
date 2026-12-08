@@ -7,6 +7,7 @@ import java.util.UUID;
 
 public record UserResponse(
         UUID id,
+        UUID authUserId,     // the JWT subject; project-service takes it to add members / assign tasks
         String name,
         String email,
         UUID organizationId,

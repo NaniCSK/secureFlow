@@ -71,7 +71,8 @@ public class OrganizationService {
                         "ORG_ADMIN role not found"
                 ));
 
-        User user = userRepository.findById(authUserId)
+        // Profiles are linked to the Auth account by authUserId (the JWT subject), not by their own ID.
+        User user = userRepository.findByAuthUserId(authUserId)
                 .orElse(null);
 
         if (user == null) {
@@ -84,7 +85,8 @@ public class OrganizationService {
             }
 
             user = new User();
-            user.setId(authUserId);
+            user.setId(UUID.randomUUID());
+            user.setAuthUserId(authUserId);
             user.setEmail(email);
             user.setName(request.creatorName());
             user.setActive(true);
@@ -122,26 +124,62 @@ public class OrganizationService {
         return mapToResponse(organization);
     }
 
+    // SUPER_ADMIN sees every organization; everyone else only their own (or none yet).
     @Transactional(readOnly = true)
-    public List<OrganizationResponse> findAll() {
-        return organizationRepository.findAll()
-                .stream()
-                .map(this::mapToResponse)
-                .toList();
+    public List<OrganizationResponse> findAll(UUID requesterId) {
+        User requester = userRepository.findByAuthUserId(requesterId).orElse(null);
+
+        if (requester == null || !requester.isActive()) {
+            return List.of();
+        }
+
+        if (hasRole(requester, RoleName.SUPER_ADMIN)) {
+            return organizationRepository.findAll()
+                    .stream()
+                    .map(this::mapToResponse)
+                    .toList();
+        }
+
+        return requester.getOrganization() == null
+                ? List.of()
+                : List.of(mapToResponse(requester.getOrganization()));
     }
 
     @Transactional(readOnly = true)
-    public OrganizationResponse findById(UUID id) {
-        return mapToResponse(getOrganization(id));
+    public OrganizationResponse findById(UUID id, UUID requesterId) {
+        Organization organization = getOrganization(id);
+        User requester = requireActiveUser(requesterId);
+
+        if (!hasRole(requester, RoleName.SUPER_ADMIN) && !belongsTo(requester, id)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You cannot view this organization"
+            );
+        }
+
+        return mapToResponse(organization);
     }
 
+    // Rename / describe: the organization's ORG_ADMIN, or a SUPER_ADMIN.
     @Transactional
     public OrganizationResponse update(
             UUID id,
-            OrganizationRequest request
+            OrganizationRequest request,
+            UUID requesterId
     ) {
 
         Organization organization = getOrganization(id);
+        User requester = requireActiveUser(requesterId);
+
+        boolean allowed = hasRole(requester, RoleName.SUPER_ADMIN)
+                || (hasRole(requester, RoleName.ORG_ADMIN) && belongsTo(requester, id));
+
+        if (!allowed) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only this organization's admin can update it"
+            );
+        }
 
         String newName = request.name().trim();
 
@@ -159,10 +197,46 @@ public class OrganizationService {
         return mapToResponse(organizationRepository.save(organization));
     }
 
+    // Deleting a whole tenant is a platform operation: SUPER_ADMIN only.
     @Transactional
-    public void delete(UUID id) {
+    public void delete(UUID id, UUID requesterId) {
         Organization organization = getOrganization(id);
+        User requester = requireActiveUser(requesterId);
+
+        if (!hasRole(requester, RoleName.SUPER_ADMIN)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only a super admin can delete an organization"
+            );
+        }
+
         organizationRepository.delete(organization);
+    }
+
+    private User requireActiveUser(UUID requesterId) {
+        User requester = userRepository.findByAuthUserId(requesterId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "User profile not found"
+                ));
+
+        if (!requester.isActive()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "User account is inactive"
+            );
+        }
+
+        return requester;
+    }
+
+    private static boolean hasRole(User user, RoleName role) {
+        return user.getRoles().stream().anyMatch(r -> r.getName() == role);
+    }
+
+    private static boolean belongsTo(User user, UUID organizationId) {
+        return user.getOrganization() != null
+                && user.getOrganization().getId().equals(organizationId);
     }
 
     private Organization getOrganization(UUID id) {

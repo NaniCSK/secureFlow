@@ -3,7 +3,9 @@ package com.secureflow.authservice.service;
 import com.secureflow.authservice.entity.RefreshToken;
 import com.secureflow.authservice.repository.RefreshTokenRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -42,11 +44,11 @@ public class RefreshTokenService {
             refreshToken.setRevoked(true);
             refreshTokenRepository.save(refreshToken);
 
-            throw new RuntimeException("Refresh Token Expired");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token expired");
         }
 
         if(refreshToken.isRevoked()){
-            throw new RuntimeException("Refresh token revoked");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token revoked");
         }
         return refreshToken;
 
@@ -56,7 +58,7 @@ public class RefreshTokenService {
 
         RefreshToken oldToken = refreshTokenRepository
                 .findByToken(tokenValue)
-                .orElseThrow(() -> new RuntimeException("Refresh Token Not Found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token not found"));
         verifyExpiration(oldToken);
         oldToken.setRevoked(true);
         refreshTokenRepository.save(oldToken);
@@ -66,7 +68,7 @@ public class RefreshTokenService {
 
     public void revokeRefreshToken(String refreshToken) {
 
-        RefreshToken token = refreshTokenRepository.findByToken(refreshToken).orElseThrow(()-> new RuntimeException("Refresh Token Not Found"));
+        RefreshToken token = refreshTokenRepository.findByToken(refreshToken).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token not found"));
         token.setRevoked(true);
         refreshTokenRepository.save(token);
 

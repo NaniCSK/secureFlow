@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.http.HttpStatus;
@@ -16,11 +17,17 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
 
-    private static final int MAX_REQUESTS = 20;
+    private final int maxRequests;
     private static final long WINDOW_SECONDS = 60;
 
     private final Map<String, RequestCounter> clients =
             new ConcurrentHashMap<>();
+
+    public RateLimitFilter(
+            @Value("${gateway.rate-limit.max-requests:300}") int maxRequests
+    ) {
+        this.maxRequests = maxRequests;
+    }
 
     @Override
     protected void doFilterInternal(
@@ -47,7 +54,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
             counter.count++;
 
-            if (counter.count > MAX_REQUESTS) {
+            if (counter.count > maxRequests) {
 
                 response.setStatus(
                         HttpStatus.TOO_MANY_REQUESTS.value()
