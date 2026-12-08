@@ -1,0 +1,48 @@
+# Weekly update PRs for every dependency source in the repo.
+# Security advisories trigger PRs immediately, independent of this schedule.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directories:
+      - /services/api-gateway
+      - /services/auth-service
+      - /services/user-service
+      - /services/project-service
+      - /services/notification-service
+    schedule:
+      interval: weekly
+    groups:
+      spring:
+        patterns: ["org.springframework*"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: npm
+    directory: /frontend/secureflow-ui
+    schedule:
+      interval: weekly
+    groups:
+      angular:
+        patterns: ["@angular/*", "@angular-devkit/*"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: docker
+    directories:
+      - /services/api-gateway
+      - /services/auth-service
+      - /services/user-service
+      - /services/project-service
+      - /services/notification-service
+      - /frontend/secureflow-ui
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+
+  # Keeps the SHA-pinned actions in .github/workflows current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

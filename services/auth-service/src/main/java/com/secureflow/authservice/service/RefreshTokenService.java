@@ -13,8 +13,8 @@ import java.util.UUID;
 @Service
 public class RefreshTokenService {
 
-    private RefreshTokenRepository refreshTokenRepository;
-    private long refreshTokenExpiration;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final long refreshTokenExpiration;
 
     public RefreshTokenService(
             RefreshTokenRepository refreshTokenRepository,
@@ -30,8 +30,10 @@ public class RefreshTokenService {
         RefreshToken refreshToken = new RefreshToken();
         refreshToken.setToken(UUID.randomUUID().toString());
         refreshToken.setUserId(id);
+        // refresh-token.expiration is in milliseconds (like jwt.expiration).
+        // It used to be passed to plusSeconds, which made 7 days into ~19 years.
         refreshToken.setExpiresAt(
-                Instant.now().plusSeconds(refreshTokenExpiration)
+                Instant.now().plusMillis(refreshTokenExpiration)
         );
         refreshToken.setRevoked(false);
         return refreshTokenRepository.save(refreshToken);

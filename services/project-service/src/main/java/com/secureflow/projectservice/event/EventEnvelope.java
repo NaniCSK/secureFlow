@@ -1,5 +1,8 @@
 package com.secureflow.projectservice.event;
 
+import com.secureflow.projectservice.logging.CorrelationIdFilter;
+import org.slf4j.MDC;
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -25,7 +28,7 @@ public record EventEnvelope<T>(
                 Instant.now(),      // occurredAt
                 organizationId,
                 actorUserId,
-                null,               // correlationId: wired from the gateway later
+                MDC.get(CorrelationIdFilter.MDC_KEY), // correlationId of the request that caused it (null outside a request)
                 payload
         );
     }

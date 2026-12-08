@@ -7,9 +7,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
+import com.secureflow.projectservice.logging.CorrelationIdFilter;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.time.Duration;
 import java.util.UUID;
 
 @Component
@@ -24,6 +27,8 @@ public class UserServiceClient {
     ) {
         this.restClient = RestClient.builder()
                 .baseUrl(userServiceUrl)
+                .requestFactory(timeouts())
+                .requestInterceptor(CorrelationIdFilter.propagate())
                 .build();
 
         this.apiSecret = apiSecret;
@@ -60,5 +65,13 @@ public class UserServiceClient {
                     exception
             );
         }
+    }
+
+    // Fail fast instead of hanging a request thread when the other service is down or slow.
+    private static SimpleClientHttpRequestFactory timeouts() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(2));
+        factory.setReadTimeout(Duration.ofSeconds(5));
+        return factory;
     }
 }

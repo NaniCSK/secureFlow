@@ -1,0 +1,160 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Read-only token by default; jobs ask for more only where needed.
+permissions:
+  contents: read
+
+# A newer push to the same branch/PR cancels the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Backend: unit + integration tests (Testcontainers starts PostgreSQL/Kafka in
+  # the runner's Docker), one job per service so they run in parallel.
+  # ---------------------------------------------------------------------------
+  backend:
+    name: test ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [api-gateway, auth-service, user-service, project-service, notification-service]
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: services/${{ matrix.service }}/pom.xml
+
+      - name: Build and test
+        run: sh ./mvnw -B -ntp verify
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: surefire-${{ matrix.service }}
+          path: services/${{ matrix.service }}/target/surefire-reports/
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Frontend: dependency audit, unit tests, production build.
+  # ---------------------------------------------------------------------------
+  frontend:
+    name: test frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend/secureflow-ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/secureflow-ui/package-lock.json
+
+      - run: npm ci
+
+      # Fails on high/critical advisories in anything that ships to the browser.
+      - name: Audit runtime dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      # Build tooling is reported but does not block the build.
+      - name: Audit all dependencies (report only)
+        run: npm audit || true
+
+      - name: Unit tests
+        run: npx ng test --watch=false
+
+      - name: Production build
+        run: npx ng build --configuration production
+
+  # ---------------------------------------------------------------------------
+  # Docker: build every image the way docker-compose does, then scan it.
+  # Images are not pushed anywhere (no registry yet; that is Day 10).
+  # ---------------------------------------------------------------------------
+  docker:
+    name: image ${{ matrix.image.name }}
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - { name: api-gateway,          context: services/api-gateway }
+          - { name: auth-service,         context: services/auth-service }
+          - { name: user-service,         context: services/user-service }
+          - { name: project-service,      context: services/project-service }
+          - { name: notification-service, context: services/notification-service }
+          - { name: frontend,             context: frontend/secureflow-ui }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.image.context }}
+          tags: secureflow/${{ matrix.image.name }}:ci
+          load: true
+          push: false
+          cache-from: type=gha,scope=${{ matrix.image.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}
+
+      # Fails on CRITICAL vulnerabilities that already have a fix; HIGH ones are listed in the log.
+      - name: Scan image (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: secureflow/${{ matrix.image.name }}:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '0'
+          format: table
+
+      - name: Fail on fixable critical vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: secureflow/${{ matrix.image.name }}:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          skip-setup-trivy: true
+
+  # ---------------------------------------------------------------------------
+  # docker-compose.yml must stay valid (required variables, anchors, profiles).
+  # ---------------------------------------------------------------------------
+  compose:
+    name: validate docker-compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: docker compose config
+        env:
+          # placeholders only: config validation never starts anything
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          JWT_SECRET: ci-placeholder-secret-ci-placeholder-secret-ci-placeholder-secret
+          INTERNAL_API_SECRET: ci-placeholder
+        run: docker compose --profile app config --quiet

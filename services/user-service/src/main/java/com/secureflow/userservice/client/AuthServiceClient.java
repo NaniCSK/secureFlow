@@ -4,9 +4,12 @@ package com.secureflow.userservice.client;
 import com.secureflow.userservice.dto.AuthUserResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import com.secureflow.userservice.logging.CorrelationIdFilter;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.time.Duration;
 import java.util.UUID;
 
 @Component
@@ -21,6 +24,8 @@ public class AuthServiceClient {
     ) {
         this.restClient = RestClient.builder()
                 .baseUrl(authServiceUrl)
+                .requestFactory(timeouts())
+                .requestInterceptor(CorrelationIdFilter.propagate())
                 .build();
 
         this.apiSecret = apiSecret;
@@ -70,5 +75,13 @@ public class AuthServiceClient {
         }
 
         return authUser;
+    }
+
+    // Fail fast instead of hanging a request thread when the other service is down or slow.
+    private static SimpleClientHttpRequestFactory timeouts() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(2));
+        factory.setReadTimeout(Duration.ofSeconds(5));
+        return factory;
     }
 }

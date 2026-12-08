@@ -5,11 +5,15 @@ import com.secureflow.userservice.entity.Role;
 import com.secureflow.userservice.entity.RoleName;
 import com.secureflow.userservice.repository.RoleRepository;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
 @Component
 public class RoleDataInitializer implements CommandLineRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(RoleDataInitializer.class);
 
     private final RoleRepository roleRepository;
 
@@ -43,7 +47,7 @@ public class RoleDataInitializer implements CommandLineRunner {
             Role role = new Role(name, description);
             roleRepository.save(role);
 
-            System.out.println("Created role: " + name);
+            log.info("Created role {}", name);
         }
     }
 }
