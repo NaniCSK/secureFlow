@@ -2,7 +2,7 @@
 # api-gateway: multi-stage build -> small JRE image running as a non-root user.
 
 # ---- build ----
-FROM eclipse-temurin:21-jdk-alpine AS build
+FROM eclipse-temurin:25-jdk-alpine AS build
 WORKDIR /workspace
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
@@ -11,7 +11,7 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.m2     sh ./mvnw -B -q package -DskipTests
 
 # ---- run ----
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 RUN addgroup -S secureflow && adduser -S secureflow -G secureflow
 WORKDIR /app
 COPY --from=build /workspace/target/*.jar app.jar
