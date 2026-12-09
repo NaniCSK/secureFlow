@@ -1,0 +1,104 @@
+# Production overrides, layered on docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app up -d
+#
+# What changes compared with the local stack:
+#   - Images are pulled from the registry (ECR) at IMAGE_TAG instead of being built on the server.
+#   - Caddy is the only container reachable from the internet (80/443) and terminates HTTPS
+#     with a Let's Encrypt certificate for DOMAIN. Nothing else publishes a port to the network.
+#   - Every container has a memory limit, so one runaway service cannot starve the others.
+#
+# Requires in .env (see deploy/production.env.example): DOMAIN, REGISTRY, IMAGE_TAG plus the secrets.
+
+x-limits-java: &java-limits
+  deploy:
+    resources:
+      limits:
+        memory: 640m
+
+services:
+
+  postgres:
+    ports: !reset []
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  kafka:
+    # Keeps the host listener for compatibility, but nothing outside Docker can reach it.
+    ports: !reset []
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    deploy:
+      resources:
+        limits:
+          memory: 900m
+
+  auth-service:
+    <<: *java-limits
+    build: !reset null
+    image: ${REGISTRY:?set REGISTRY in .env}/secureflow/auth-service:${IMAGE_TAG:?set IMAGE_TAG in .env}
+    environment:
+      FRONTEND_URL: https://${DOMAIN:?set DOMAIN in .env}
+
+  user-service:
+    <<: *java-limits
+    build: !reset null
+    image: ${REGISTRY}/secureflow/user-service:${IMAGE_TAG}
+
+  project-service:
+    <<: *java-limits
+    build: !reset null
+    image: ${REGISTRY}/secureflow/project-service:${IMAGE_TAG}
+
+  notification-service:
+    <<: *java-limits
+    build: !reset null
+    image: ${REGISTRY}/secureflow/notification-service:${IMAGE_TAG}
+
+  api-gateway:
+    <<: *java-limits
+    build: !reset null
+    image: ${REGISTRY}/secureflow/api-gateway:${IMAGE_TAG}
+    environment:
+      CORS_ALLOWED_ORIGINS: https://${DOMAIN}
+    # still bound to 127.0.0.1 only: reachable from an SSH session on the server, not the internet
+
+  frontend:
+    build: !reset null
+    image: ${REGISTRY}/secureflow/frontend:${IMAGE_TAG}
+    ports: !reset []
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+
+  # HTTPS in front of everything. Caddy gets and renews the certificate on its own; it needs
+  # DOMAIN to point at this server and ports 80 and 443 open (80 for the Let's Encrypt check
+  # and the redirect to https).
+  caddy:
+    image: caddy:2.10-alpine
+    container_name: secureflow-caddy
+    restart: unless-stopped
+    profiles: ["app"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data        # certificates: keep them, or Let's Encrypt rate limits bite
+      - caddy_config:/config
+    depends_on:
+      frontend: { condition: service_healthy }
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+
+volumes:
+  caddy_data:
+  caddy_config:

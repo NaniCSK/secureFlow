@@ -54,6 +54,7 @@ Auth Service        User Service       Project Service
 | Events and Kafka | [docs/event-driven-architecture.md](docs/event-driven-architecture.md) |
 | Notification Service | [docs/notification-service.md](docs/notification-service.md) |
 | Docker, tests, CI, operations | [docs/operations.md](docs/operations.md) |
+| Deployment on AWS (EC2, ECR, HTTPS) | [docs/deployment.md](docs/deployment.md) |
 
 ## Running locally
 

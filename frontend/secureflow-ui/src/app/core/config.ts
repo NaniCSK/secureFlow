@@ -4,5 +4,7 @@
 export const API = '/api';
 
 // Google login is a full-page browser redirect (OAuth needs it), not an API call.
+// It is relative too: nginx (Docker, production) or the dev-server proxy forwards /oauth2/** and
+// /login/oauth2/** to Auth Service, so the same build works on localhost and on the real domain.
 // Auth Service sends the browser back to /auth/callback with SecureFlow tokens.
-export const GOOGLE_LOGIN_URL = 'http://localhost:8081/oauth2/authorization/google';
+export const GOOGLE_LOGIN_URL = '/oauth2/authorization/google';

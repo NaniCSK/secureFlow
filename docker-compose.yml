@@ -84,13 +84,12 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:4200}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-not-configured}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-not-configured}
-      # Keycloak is optional and runs outside this file (see docs/docker.md).
+      # Keycloak is optional and runs outside this file (see docs/operations.md).
       KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8080}
       KEYCLOAK_INTERNAL_URL: ${KEYCLOAK_INTERNAL_URL:-http://host.docker.internal:8080}
       KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:-not-configured}
-    # Published because Google/Keycloak redirect the browser to http://localhost:8081/login/oauth2/...
-    ports:
-      - "8081:8081"
+    # Not published: the browser reaches the Google/Keycloak login (/oauth2/**, /login/oauth2/**)
+    # through the frontend's nginx, so the redirect URI is http://localhost:4200/login/oauth2/code/google.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
