@@ -6,7 +6,7 @@ the server pulls a version and starts it. Caddy serves HTTPS with a free Let's E
 
 ```text
  developer ── git tag v1.0.0 ──> GitHub Actions (release.yml)
-                                    │  OIDC: assumes an IAM role, no stored AWS keys
+                                    │  IAM user key, push-only, usable from tags and main only
                                     ▼
                                Amazon ECR  secureflow/<service>:v1.0.0
                                     │  pull (instance IAM role, via the ECR credential helper)
@@ -34,7 +34,7 @@ Measured memory with everything running: about 1.9 GB (each Java service 200–3
 ## 1. AWS account basics (once)
 
 - MFA on the root user; a zero-spend budget with your email (Billing → Budgets).
-- Region for everything below: **Asia Pacific (Mumbai) `ap-south-1`**. ECR, EC2 and Elastic IPs are
+- Region for everything below: **Asia Pacific (Sydney) `ap-southeast-2`**. A new account on the Free plan is limited to the one region it was assigned at sign-up (a service control policy denies the others) until it is upgraded. ECR, EC2 and Elastic IPs are
   regional; IAM and budgets are global.
 
 ## 2. ECR repositories
@@ -49,40 +49,24 @@ ECR (Elastic Container Registry) is a private Docker registry. Create six reposi
 - **Lifecycle policy** (each repository → Lifecycle policy → Create rule): keep the last 5 images.
   Storage is billed per GB.
 
-The registry address is `<account-id>.dkr.ecr.ap-south-1.amazonaws.com` (the `REGISTRY` setting).
+The registry address is `<account-id>.dkr.ecr.ap-southeast-2.amazonaws.com` (the `REGISTRY` setting).
 
-## 3. Let GitHub push to ECR without keys (OIDC)
+## 3. Let GitHub push to ECR (IAM user, push-only key)
 
-GitHub issues each workflow run a short-lived signed token saying "this is repository X, ref Y".
-AWS checks the signature and lets that run assume an IAM role for about an hour. No access key
-exists that could leak.
+The best practice is OIDC: GitHub issues each run a short-lived signed token and AWS trades it for
+temporary credentials, so no key exists. The AWS **Free plan does not offer IAM identity providers**,
+so this setup uses an IAM user instead and limits what its key can do and who can use it:
 
-**Identity provider** (IAM → Identity providers → Add provider): OpenID Connect,
-URL `https://token.actions.githubusercontent.com`, audience `sts.amazonaws.com`.
+- the user has no console password and one permission: pushing to `secureflow/*` in one region;
+- the key is a secret of a GitHub **environment** that only `v*` tags and `main` may use, so a
+  branch or pull request cannot read it;
+- rotate it (create a new key, update the secrets, delete the old one) whenever in doubt.
 
-**Role** (IAM → Roles → Create role → Web identity → that provider, audience `sts.amazonaws.com`),
-name `secureflow-github-release`. Replace the generated trust policy with this one. It allows only
-version tags and manual runs on `main` of this repository:
+After upgrading the plan, switch to OIDC: identity provider `https://token.actions.githubusercontent.com`
+(audience `sts.amazonaws.com`), a role trusted for `repo:NaniCSK/secureFlow:ref:refs/tags/v*` and
+`...:ref:refs/heads/main`, `role-to-assume` in `release.yml`, and delete the user.
 
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [{
-    "Effect": "Allow",
-    "Principal": { "Federated": "arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com" },
-    "Action": "sts:AssumeRoleWithWebIdentity",
-    "Condition": {
-      "StringEquals": { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
-      "StringLike": { "token.actions.githubusercontent.com:sub": [
-        "repo:NaniCSK/secureFlow:ref:refs/tags/v*",
-        "repo:NaniCSK/secureFlow:ref:refs/heads/main"
-      ] }
-    }
-  }]
-}
-```
-
-Permissions: an inline policy that can push only to the SecureFlow repositories:
+**Policy** (IAM → Policies → Create policy → JSON), name `secureflow-ecr-push`:
 
 ```json
 {
@@ -92,14 +76,20 @@ Permissions: an inline policy that can push only to the SecureFlow repositories:
     { "Effect": "Allow",
       "Action": [ "ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:CompleteLayerUpload",
                   "ecr:InitiateLayerUpload", "ecr:PutImage", "ecr:UploadLayerPart" ],
-      "Resource": "arn:aws:ecr:ap-south-1:<account-id>:repository/secureflow/*" }
+      "Resource": "arn:aws:ecr:ap-southeast-2:<account-id>:repository/secureflow/*" }
   ]
 }
 ```
 
-In GitHub: Settings → Secrets and variables → Actions → **Variables**:
-`AWS_REGION` = `ap-south-1`, `AWS_ROLE_ARN` = the role's ARN. They are not secrets: the role is
-only usable from this repository's workflows.
+**User** (IAM → Users → Create user), name `secureflow-github-release`, no console access, attach
+`secureflow-ecr-push` directly. Then the user → Security credentials → Create access key →
+"Application running outside AWS". Copy both values straight into GitHub; do not save them anywhere.
+
+In GitHub: Settings → Environments → New environment `release`:
+
+- Deployment branches and tags → **Selected branches and tags** → add branch `main` and tag `v*`;
+- Environment secrets: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`;
+- Environment variable: `AWS_REGION` = `ap-southeast-2`.
 
 ## 4. The server
 
@@ -158,7 +148,7 @@ Authorized redirect URIs: add `https://<DOMAIN>/login/oauth2/code/google`.
   (EC2 → Instance state → Stop). Data on the disk stays; the disk itself is billed while stopped.
 - A public IPv4 address (the Elastic IP) is billed by the hour, attached or not.
 - When finished: terminate the instance, release the Elastic IP, delete the ECR repositories and the
-  snapshots/volumes left behind, delete the IAM roles and the OIDC provider.
+  snapshots/volumes left behind, delete the IAM user, policy and role.
 
 ## Why it is built this way
 
@@ -166,7 +156,8 @@ Authorized redirect URIs: add `https://<DOMAIN>/login/oauth2/code/google`.
   plane alone costs about $73 a month. Kubernetes is the next step (k3s on this instance).
 - **Images built in CI, not on the server**: the server needs no JDK, Node or source code, and every
   server runs exactly the image that was tested.
-- **OIDC and instance roles instead of access keys**: nothing long-lived to leak.
+- **Instance role on the server, push-only key in CI**: the server holds no AWS key at all; the CI key
+  can only push images and only release refs can read it (OIDC is the upgrade, see section 3).
 - **Caddy in front of nginx**: Caddy only does TLS (automatic certificates); nginx keeps serving the
   app and routing exactly as in local Docker, so the two environments differ in one layer only.
 - **Security group instead of ufw**: Docker publishes ports with its own iptables rules, which bypass
