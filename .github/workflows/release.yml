@@ -5,10 +5,11 @@ name: Release images
 #   - "Run workflow" in the Actions tab publishes <image>:<short commit SHA> (for test deploys)
 # Tag only commits on main whose CI run is green.
 #
-# GitHub logs in to AWS with OIDC: AWS trusts a short-lived token GitHub issues for this repository,
-# and the workflow assumes an IAM role that may only push to the secureflow/* repositories.
-# No AWS access keys are stored in GitHub. Repository variables (Settings -> Secrets and variables
-# -> Actions -> Variables): AWS_REGION, AWS_ROLE_ARN. Setup: docs/deployment.md.
+# GitHub logs in to AWS with the access key of an IAM user (secureflow-github-release) whose only
+# permission is pushing to the secureflow/* ECR repositories. The key lives as a secret of the
+# "release" environment, which only v* tags and main may use. (OIDC would avoid a long-lived key,
+# but the AWS Free plan does not offer IAM identity providers; see docs/deployment.md.)
+# Environment "release": secrets AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY; variable AWS_REGION.
 
 on:
   push:
@@ -17,7 +18,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write   # lets the job request the OIDC token for AWS
 
 concurrency:
   group: release-${{ github.ref }}
@@ -28,6 +28,7 @@ jobs:
     name: push ${{ matrix.image.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    environment: release   # holds the AWS key; its rules allow only v* tags and main
     strategy:
       fail-fast: true
       matrix:
@@ -50,10 +51,11 @@ jobs:
             echo "value=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Log in to AWS (OIDC)
+      - name: Log in to AWS
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ vars.AWS_REGION }}
 
       - name: Log in to ECR
