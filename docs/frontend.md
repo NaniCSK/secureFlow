@@ -18,7 +18,7 @@ API Gateway :8090 ──> Auth :8081 / User :8082 / Project :8083 / Notification
 ```
 
 The one exception is the Google button: it is a full-page redirect to
-`http://localhost:8081/oauth2/authorization/google`, because the OAuth2 login flow
+`/oauth2/authorization/google` (proxied to Auth Service by the dev server or nginx), because the OAuth2 login flow
 (redirects, session cookie, `state`) belongs to Auth Service, not to an XHR call.
 
 ## 2. Running
@@ -68,7 +68,7 @@ Registration calls `POST /api/auth/register` and then logs in. The password rule
 ### Google
 
 ```text
-"Continue with Google" -> :8081/oauth2/authorization/google -> Google
+"Continue with Google" -> /oauth2/authorization/google (-> Auth Service) -> Google
   -> Auth Service success handler creates/links the user, issues our JWTs,
      drops its HTTP session, and redirects to
      http://localhost:4200/auth/callback#accessToken=...&refreshToken=...

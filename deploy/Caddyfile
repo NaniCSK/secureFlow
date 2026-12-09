@@ -1,0 +1,16 @@
+# HTTPS front door for SecureFlow (docker-compose.prod.yml).
+# Caddy obtains a Let's Encrypt certificate for {$DOMAIN}, renews it, and redirects http -> https.
+# Everything is passed to the frontend's nginx, which serves the app and routes /api and /oauth2.
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# Browsers remember to use https only (1 year). Leave out "preload" unless the domain is yours for good.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# Caddy sets X-Forwarded-For/-Proto/-Host and keeps the original Host header.
+	reverse_proxy frontend:80
+}

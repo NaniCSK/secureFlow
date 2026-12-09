@@ -64,3 +64,6 @@ desktop.ini
 # Docker
 # =========================
 docker-compose.override.yml
+
+# Database dumps on the server (deploy/backup.sh)
+backups/

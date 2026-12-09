@@ -18,7 +18,7 @@ docker compose --profile app logs -f api-gateway
 docker compose --profile app down             # stop (add -v to also delete the data volumes)
 ```
 
-Ports on the host: frontend 4200, auth 8081 (needed for OAuth redirects), gateway 8090 (bound to 127.0.0.1), PostgreSQL 5433, Kafka 9092.
+Ports on the host: frontend 4200 (also serves Google login at /oauth2/**), gateway 8090 (bound to 127.0.0.1), PostgreSQL 5433, Kafka 9092.
 Containers start in order of health: PostgreSQL and Kafka, then auth, user, project and notification, then the gateway, then the frontend.
 
 Kafka has two listeners: `localhost:9092` for programs on the host (the IDE) and `kafka:29092` for containers.
