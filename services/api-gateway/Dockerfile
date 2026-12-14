@@ -8,7 +8,8 @@ COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
 COPY src ./src
 # The Maven cache is a BuildKit cache mount: dependencies are downloaded once, not per build.
-RUN --mount=type=cache,target=/root/.m2     sh ./mvnw -B -q package -DskipTests
+# No progress bars, but errors stay visible; failed downloads are retried (CI fetches from scratch).
+RUN --mount=type=cache,target=/root/.m2     sh ./mvnw -B --no-transfer-progress -Daether.connector.http.retryHandler.count=5 package -DskipTests
 
 # ---- run ----
 FROM eclipse-temurin:21-jre-alpine
