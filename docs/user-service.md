@@ -4,7 +4,7 @@
 
 The User Service is responsible for managing users, organizations, roles, and organization-level access control within SecureFlow.
 
-It is built using Java 21 and Spring Boot 4.1.0, with PostgreSQL as its database.
+It is built using Java 21 and Spring Boot 4.1.3, with PostgreSQL as its database.
 
 The service provides:
 - User profile management
@@ -27,7 +27,7 @@ The service provides:
 | Database | PostgreSQL |
 | Database name | user_db |
 | Java | 21 |
-| Framework | Spring Boot 4.1.0 |
+| Framework | Spring Boot 4.1.3 |
 | ORM | Spring Data JPA / Hibernate |
 | Authentication | JWT |
 | Build tool | Maven |

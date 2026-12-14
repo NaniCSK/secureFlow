@@ -4,7 +4,7 @@
 
 The Project Service manages projects, project membership, tasks and task workflow inside an organization.
 
-It is built with Java 21 and Spring Boot 4.1.0, with PostgreSQL as its database.
+It is built with Java 21 and Spring Boot 4.1.3, with PostgreSQL as its database.
 
 The service provides:
 - Project CRUD and project status
@@ -26,7 +26,7 @@ The service provides:
 | Database | PostgreSQL |
 | Database name | project_db |
 | Java | 21 |
-| Framework | Spring Boot 4.1.0 |
+| Framework | Spring Boot 4.1.3 |
 | ORM | Spring Data JPA / Hibernate |
 | Authentication | JWT (OAuth2 Resource Server) |
 | API docs | `http://localhost:8083/swagger-ui.html` |
