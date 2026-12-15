@@ -78,7 +78,7 @@ services:
   # DOMAIN to point at this server and ports 80 and 443 open (80 for the Let's Encrypt check
   # and the redirect to https).
   caddy:
-    image: caddy:2.10-alpine
+    image: caddy:2.11-alpine
     container_name: secureflow-caddy
     restart: unless-stopped
     profiles: ["app"]
