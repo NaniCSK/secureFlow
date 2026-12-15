@@ -1,0 +1,13 @@
+# Secret scanning (CI job "secrets"): gitleaks' built-in rules, plus one narrow exception.
+[extend]
+useDefault = true
+
+# The integration tests start each service with a placeholder JWT secret ("integration-...").
+# It only exists while the tests run; real secrets come from .env and are never committed.
+# Both conditions must hold, so the same value anywhere else is still reported.
+[[allowlists]]
+description = "Placeholder JWT secret in integration tests"
+condition = "AND"
+paths = ['''^services/[^/]+/src/test/''']
+regexTarget = "line"
+regexes = ['''jwt\.secret=integration-''']
