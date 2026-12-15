@@ -98,6 +98,15 @@ Docker must be running; nothing else is needed (no local services or databases).
 2. **frontend**: `npm ci`, `npm audit` (fails on high or critical advisories in runtime dependencies), unit tests, production build.
 3. **docker**: builds every image as compose does, scans it with Trivy (fails on fixable critical vulnerabilities). Nothing is pushed.
 4. **compose**: `docker compose config` must stay valid.
+5. **secrets**: gitleaks scans the whole git history, so a key that was committed and later deleted
+   still fails the build. The only exception, in `.gitleaks.toml`, is the placeholder JWT secret the
+   integration tests use.
+
+To run the same scan locally (Docker, from the repository root):
+
+```bash
+docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --config /repo/.gitleaks.toml --redact
+```
 
 Third-party actions are pinned to commit SHAs. `.github/dependabot.yml` opens weekly update PRs for Maven,
 npm, Docker base images and the actions themselves.
