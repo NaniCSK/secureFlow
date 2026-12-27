@@ -23,7 +23,7 @@ services:
   # ---------------- infrastructure ----------------
 
   postgres:
-    image: postgres:17
+    image: postgres:19
     container_name: secureflow-postgres
     restart: unless-stopped
     environment:
